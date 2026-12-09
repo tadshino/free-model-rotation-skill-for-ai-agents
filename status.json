@@ -7,6 +7,12 @@
    "source": "failover-evolution + failover-practice investigations, 2026-12-09"
   },
   {
+   "change": "ローカルチェーンを全プロファイルで [9B, 4B] の順に再編（9Bを第1ローカルフォールバックに採用）。MoEの生成を4.2 tok/sで確認",
+   "date": "2026-12-09",
+   "reason": "Magnitude版9BがOllama版より大幅に速く、外部モデル停止中も仕事を止めないことが目的というオーナーの判断",
+   "source": "Magnitude scripted measurements + auto-switch test, 2026-12-09 21:06-21:16"
+  },
+  {
    "change": "Qwen3.5-4Bを全プロファイルのツナギ最終フォールバックに接続。qwen3.5:9bと35B-A3B MoEをスクリプトで実測",
    "date": "2026-12-09",
    "reason": "失敗セッションが約340万トークンを消費して無料枠を枯渇させたことへの対処として、オーナーの指示で一時措置を実施",
@@ -94,23 +100,23 @@
    "circuit_state": "未確認",
    "compression_quality_score": "未確認",
    "compression_speed_ms": "未確認",
-   "last_checked": "2026-12-09T20:48:00+09:00",
+   "last_checked": "2026-12-09T21:16:00+09:00",
    "measured_latency_p50_ms": "未確認",
    "measured_latency_p99_ms": "未確認",
    "model_id": "qwen3.5:9b (Magnitude, local)",
-   "notes": "2026-12-09 20:48にスクリプトで実測（LLMセッション不使用）：4Bを降ろした状態で64K文脈のロード約120秒、デコード6.8 tok/s、推論RSS 5.21GB。4B常駐時は必要7.2GB／空き6.3GBでロード不可。動作はするが低速で、ツナギとしては4Bが優位。OllamaのblobはMagnitudeで直接読めないことを確認済み。",
+   "notes": "2026-12-09 20:48にスクリプトで実測：4Bを降ろした状態で64K文脈のロード約120秒、デコード6.8 tok/s、推論RSS 5.21GB。Ollama版（1呼出450〜780秒）より大幅に速いため、同日夜にオーナーの指示で全プロファイルの第1ローカルフォールバックに採用し、その下に4Bを配置。Magnitudeは載っていないモデルを要求されると自動で載せ替えて応答する（21:16実測：4B常駐時に9Bを要求→切替込み272秒で9Bが応答、後は4B常駐に復帰）。",
    "observed_max_input_tokens": 65536,
    "quota_remaining_estimate": "未確認",
    "quota_reset_at": "未確認",
    "rate_limit_429_rate_24h": "未確認",
-   "role": "candidate local fallback",
+   "role": "primary local fallback (all profiles)",
    "status": "degraded"
   },
   {
    "model_id": "Qwen3.5-35B-A3B MoE (Magnitude, local)",
    "role": "candidate local fallback",
-   "status": "未確認",
-   "last_checked": "2026-12-09T20:50:00+09:00",
+   "status": "degraded",
+   "last_checked": "2026-12-09T21:09:00+09:00",
    "observed_max_input_tokens": 65536,
    "measured_latency_p50_ms": "未確認",
    "measured_latency_p99_ms": "未確認",
@@ -121,7 +127,7 @@
    "benchmark_score": "未確認",
    "compression_quality_score": "未確認",
    "compression_speed_ms": "未確認",
-   "notes": "2026-12-09 20:50にスクリプトで実測：64K文脈のロードは約110秒で成功（SSDオフロード）。ただし初回の生成が insufficient_memory で失敗（約394MB不足、空き0）。空きに余裕のある状態での生成再試行が未実施のため判定は保留。"
+   "notes": "2026-12-09 21:09にメモリ解放後（常駐モデル停止で空きページ約5千→約18万）の再テストで生成成功を確認：64K文脈ロード、デコード4.2 tok/s、推論RSS 5.46GB。初回の失敗は生成時の空き不足が原因で、非互換ではない。9Bより遅く、質重視のバッチ用候補。"
   },
   {
    "benchmark_score": "未確認",
@@ -132,12 +138,12 @@
    "measured_latency_p50_ms": "未確認",
    "measured_latency_p99_ms": "未確認",
    "model_id": "Qwen3.5-4B (Magnitude, local)",
-   "notes": "2026-12-09夜、全体設定と全Hermesプロファイルの最終フォールバックに一時措置として接続し、Hermes経由で実地確認済み。提供文脈64K、ドラフタ無効の現構成では約10〜12 tok/s（256K文脈の試行時は平均30.0 tok/s、ロード約180秒、常駐約9.5GB）。要約・抽出・分類・前処理・緊急フォールバックに usable、メインエージェントには不向き。",
+   "notes": "2026-12-09夜に一時措置のツナギとして全プロファイルへ接続しHermes経由で実地確認。その後同日夜、オーナーの指示でローカルチェーンの2番目（9Bの下）へ移動。提供文脈64K、ドラフタ無効の現構成では約10〜12 tok/s（256K文脈の試行時は平均30.0 tok/s）。要約・抽出・分類・前処理・緊急フォールバックに usable、メインエージェントには不向き。",
    "observed_max_input_tokens": 65536,
    "quota_remaining_estimate": "ローカルモデルのため枠なし",
    "quota_reset_at": "ローカルモデルのため枠なし",
    "rate_limit_429_rate_24h": "未確認",
-   "role": "stopgap final fallback (all profiles)",
+   "role": "secondary local fallback, below 9B (all profiles)",
    "status": "healthy"
   },
   {
@@ -177,11 +183,10 @@
  ],
  "notice": "This board is NOT real-time. Updates occur only on (a) weekly benchmark runs, (b) observed failures during production. Fields without recent measurement are marked 未確認.",
  "unconfirmed_items": [
-  "Qwen3.5-35B-A3B MoE（Magnitude）のオフロード時の生成可否（初回は生成時メモリ不足。空きに余裕のある状態での再試行が未実施）",
   "glm-5.3-flash / gpt-oss-120b の24時間429率（率としての実測なし）",
   "OpenRouter直接の圧縮経路の実セッションでの動作（2026-12-10朝の定時ops実行で検証予定）",
   "各モデルの観測文脈上限（カタログ値ではなく実測値）",
   "ベンチ履歴JSON（未作成）"
  ],
- "updated_at": "2026-12-09T20:52:00+09:00"
+ "updated_at": "2026-12-09T21:24:00+09:00"
 }
