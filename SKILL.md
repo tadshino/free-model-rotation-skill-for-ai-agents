@@ -1,6 +1,6 @@
 ---
 name: free-model-rotation
-version: 0.2.0
+version: 0.2.1
 description: Keep a fleet of free LLM routes healthy — pinned usage order, a tiny weekly benchmark, failure-driven rotation, and a monthly survey for new free models. Use when choosing which free model a job should call, when a free route starts failing or degrading, when adding a newly released free model, or when reviewing the model routing table. Token-frugal by design — fixed micro-tasks only, never open-ended probing.
 license: MIT
 ---
@@ -41,6 +41,37 @@ Free tiers change without notice: models are discontinued, quotas shrink, qualit
 | 3.2 | **Gateway redundancy** | - Run **minimum 2 FreeLLMAPI instances** (different key sets, different hosts) behind a lightweight LB (nginx/HAProxy) or LiteLLM Proxy registering FreeLLMAPI as multiple deployments.<br>- Auxiliary tasks (compression, vision) point to **separate gateway instance** to break cascade.<br>**Sources**: FreeLLMAPI SPOF pattern P10 [failover-practice §32 P10]; PiRouter blog [failover-practice §D PiRouter Blog]; HarveyJiang gist independent buckets [failover-practice §D HarveyJiang gist]; cataddcat 5-provider hybrid [failover-practice §D cataddcat] | 3, 10 |
 | 3.3 | **Per-job quota allocation** | - Tag-based budgets (TensorZero style): project / job-type / priority tags with minute/day/month token and request caps.<br>- Fallback consumption accounted against same budget (Bifrost budget enforcement).<br>- Daily reset times per provider tracked internally: Gemini = Pacific midnight, OpenRouter = UTC midnight, others = `X-RateLimit-Reset` header or unknown → conservative scheduling.<br>**Sources**: TensorZero tag-based rate limits [failover-evolution §3 TensorZero row]; Bifrost budget enforcement [failover-evolution §3 Bifrost row]; Portkey budgets [failover-evolution §3 Portkey row]; RouteGrail provider free-tier seeds + daily reset TZ [failover-practice §C rows "プロバイダ別無料枠", "Gemini日次リセット"]; OpenRouter free tier 20 RPM / 50 RPD shared across all :free [failover-practice §D OpenRouter blog, P14] | 1, 5, 11 |
 | 3.4 | **Fallback-rate monitoring** | - Dashboard metric: **fallback rate** (not just error rate). Alert if fallback rate > 5% (TowardsAI recommendation).<br>- Response header `x-served-by-model` (like LiteLLM `x-litellm-model`) recorded per request for route-level quality aggregation.<br>- Weekly quality probe: fixed task set run on all routes, scored, fed into dynamic scoring.<br>**Sources**: TowardsAI "worst incidents didn't alert" [failover-practice §32 P9]; PiRouter blog [failover-practice §D PiRouter Blog]; free-model-rotation v0.2 draft §7.4 (c) [failover-evolution §7.4] | 9 |
+
+## Local fallback persistence (principle)
+
+A local fallback only counts as a fallback while its process is alive. A model that is configured but not running does not keep work from stopping. Treat persistence as part of the fallback, not as an afterthought.
+
+1. **Run it under the OS standard persistence mechanism.** Use the platform's service manager (launchd, systemd, Windows Service, or equivalent) so the local inference server starts at login/boot and restarts on crash. A manually launched server that dies with a reboot or a logout is not a fallback.
+2. **Health-check the endpoint, not just the process.** Probe the inference endpoint periodically (e.g. `GET /v1/models`, 5 s timeout). A process can be alive while its server no longer answers. Require **two consecutive failures** (e.g. 30 s apart) before acting, so a single slow response does not trigger a restart.
+3. **Restart exactly once, then verify.** On confirmed failure: verify the process is actually dead → restart once via the service manager → verify the endpoint answers again → log the outcome. Never loop restarts. If the restart also fails, report it and stop; this follows the same re-execution rule as model failures (verify liveness → cooldown → one retry → arrival check).
+4. **Verify the expected model is loaded after a restart.** A server can be up with no model resident, or with a different model than the fallback chain expects. After any restart, check the loaded model (e.g. `/v1/models`) and reload the expected one if needed. Note that the first request after a model switch can take minutes (measured: ~272 s for a switch including load) — allow for that in unattended jobs.
+5. **Record where the persistence lives.** Note the service name, the watchdog location, and the restart procedure in the model status board (notes field), so any operator can find and fix it without guessing. If the local server dies, all local entries in the chain fail together — a single process is a single point of failure for every local model behind it, no matter how many are configured.
+
+### Anti-patterns
+
+- Configuring a local model as a fallback while its server is only started by hand.
+- Restarting on a single failed probe (flaps on every slow response).
+- Looping restarts without a cap (burns the machine and hides the real cause).
+- Writing host-specific service files, paths, or binary names into this skill — keep the skill tool-agnostic and put the implementation in the operator's environment documentation, with a placeholder-style template as an example only.
+
+### Implementation example (template — adapt paths to the host)
+
+```
+# Watchdog pattern (same shape as a UI-server watchdog):
+# every 5 min, probe the inference endpoint.
+# Two consecutive failures 30 s apart -> restart the service once,
+# verify the endpoint answers, log the outcome.
+# Service definition (macOS launchd example):
+#   Label: com.example.local-inference-watchdog
+#   ProgramArguments: [/bin/zsh, <path>/local_inference_watchdog.sh]
+#   StartInterval: 300
+#   RunAtLoad: true
+```
 
 ## Continuous improvement loop (core)
 
