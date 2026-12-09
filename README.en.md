@@ -21,6 +21,14 @@ The skill itself is [SKILL.md](SKILL.md) — written for AI agents to read and f
 3. **Swap rules** — decisions from measurements and production logs, never from launch announcements
 4. **Monthly survey** — keeps the candidate pool fresh from primary sources
 
+## What's new in v0.2 (2026-12-09)
+
+- **Phased implementation plan** — fixes rolled out in order: Phase 1 (agent-side quick mitigations) → Phase 2 (gateway-side) → Phase 3 (systematisation)
+- **Continuous improvement loop** — failure patterns and working config values are regularly collected from GitHub Issues, community channels and operational postmortems, and fed back into the skill and the order
+- **Model status board** — each model's current state is shared in [STATUS.md](STATUS.md) (human-readable) and [status.json](status.json) (machine-readable). Unmeasured fields are explicitly marked 未確認, and the board states honestly that it is not real-time
+- **Expanded benchmark metrics** — 429 rate, observed context-window limit, compression quality and speed. Compression models are managed as a separate pool
+- **Error classification table** — rate limit / daily quota / context overflow / deterministic error, each with its handling
+
 ## Works with
 
 - **AI agents**: Muse, Claude / Claude Code, Hermes Agent, OpenCode, ChatGPT, Gemini — any agent that can load a SKILL.md
